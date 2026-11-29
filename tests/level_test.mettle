@@ -4,7 +4,6 @@ import "tutil";
 
 fn main() -> int32 {
   t_ok("order", LOG_TRACE < LOG_DEBUG && LOG_DEBUG < LOG_INFO && LOG_INFO < LOG_WARN && LOG_WARN < LOG_ERROR && LOG_ERROR < LOG_FATAL && LOG_FATAL < LOG_OFF);
-  // OpenTelemetry SeverityNumber values.
   t_ok("otel numbers", LOG_TRACE == 1 && LOG_DEBUG == 5 && LOG_INFO == 9 && LOG_WARN == 13 && LOG_ERROR == 17 && LOG_FATAL == 21);
   t_eq("name info", log_level_name(LOG_INFO), "INFO");
   t_eq("name info3", log_level_name(11), "INFO");
@@ -26,7 +25,6 @@ fn main() -> int32 {
   t_ok("parse empty", log_level_parse("") < 0);
   t_ok("parse junk", log_level_parse("verbose") < 0);
   t_ok("parse 1x", log_level_parse("1x") < 0);
-  // RFC 5424 severities.
   t_ok("sys fatal", log_level_syslog(LOG_FATAL) == 2);
   t_ok("sys error", log_level_syslog(LOG_ERROR) == 3);
   t_ok("sys warn", log_level_syslog(LOG_WARN) == 4);

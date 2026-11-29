@@ -1,5 +1,4 @@
-// log/unix on systems without the Linux socket calls: the syslog and
-// journald sinks report failure and drop records.
+// log/unix without Linux socket calls: the syslog and journald sinks fail and drop records.
 
 export fn log__unix_open() -> int64 { return -38; }
 

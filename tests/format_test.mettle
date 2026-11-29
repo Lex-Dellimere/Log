@@ -40,7 +40,6 @@ fn main() -> int32 {
   t_eq("journal", t_fmt(LOG_FMT_JOURNAL, 0, &r),
     "PRIORITY=6\nSYSLOG_IDENTIFIER=app\nTARGET=net/http\nMESSAGE=connected\nPEER=10.0.0.2\nPORT=-443\nTLS=true\nLOAD=0.5\nBIG=18446744073709551615\nTOOK=1.5ms\n");
 
-  // Time, thread and target flags.
   var f: LogFormat;
   f.kind = LOG_FMT_LOGFMT;
   f.flags = LOG_THREAD | LOG_NO_TARGET;
@@ -56,7 +55,6 @@ fn main() -> int32 {
   t_eq("text time", codec_buf_view(&b), "2025-11-05T09:53:01.123456Z  WARN x: m\n");
   codec_buf_free(&b);
 
-  // Escaping: one record is one line, whatever is in it.
   var bad: LogRecord = rec(LOG_ERROR, "t", "line1\nline2\\x", log_str("k ey=", "a \"b\"\\\n"), log_str("e", ""));
   t_eq("text escape", t_fmt(LOG_FMT_TEXT, 0, &bad),
     "ERROR t: line1\\nline2\\x k_ey_=\"a \\\"b\\\"\\\\\\n\" e=\"\"\n");
@@ -64,7 +62,6 @@ fn main() -> int32 {
     "level=error target=t msg=\"line1\\nline2\\\\x\" k_ey_=\"a \\\"b\\\"\\\\\\n\" e=\"\"\n");
   t_eq("json escape", t_fmt(LOG_FMT_JSON, 0, &bad),
     "{{\"level\":\"error\",\"target\":\"t\",\"msg\":\"line1\\nline2\\\\x\",\"k ey=\":\"a \\\"b\\\"\\\\\\n\",\"e\":\"\"}\n");
-  // Control bytes become \u00XX.
   var cb: uint8[3];
   cb[0] = (uint8)65; cb[1] = (uint8)27; cb[2] = (uint8)66;
   var ctl: string;
@@ -72,7 +69,6 @@ fn main() -> int32 {
   ctl.length = 3;
   var rc: LogRecord = rec(LOG_INFO, "", ctl);
   t_eq("ctl text", t_fmt(LOG_FMT_TEXT, 0, &rc), " INFO A\\u001bB\n");
-  // Journald: a value with a newline uses the binary form.
   var rj: LogRecord = rec(LOG_DEBUG, "", "a\nb", log_str("9x", "v"));
   var j: string = t_fmt(LOG_FMT_JOURNAL, 0, &rj);
   t_ok("journal binary len", j.length == 11 + 22 + 8 + 8 + 3 + 1 + 7);
@@ -80,20 +76,17 @@ fn main() -> int32 {
   t_ok("journal binary size byte", (int32)(uint8)j[41] == 3);
   t_ok("journal key fix", str_ends_with(j, "F_9X=v\n"));
 
-  // Special floats.
   var zero: float64 = 0.0;
   var rf: LogRecord = rec(LOG_INFO, "", "f", log_f64("n", zero / zero), log_f64("p", 1.0 / zero), log_f64("m", -1.0 / zero));
   t_eq("text floats", t_fmt(LOG_FMT_TEXT, 0, &rf), " INFO f n=NaN p=+Inf m=-Inf\n");
   t_eq("json floats", t_fmt(LOG_FMT_JSON, 0, &rf), "{{\"level\":\"info\",\"msg\":\"f\",\"n\":null,\"p\":null,\"m\":null}\n");
 
-  // Context fields come before call fields.
   var cx: LogField[1];
   cx[0] = log_str("req", "r1");
   var rx: LogRecord = rec(LOG_INFO, "", "c", log_int("n", 1));
   rx.ctx = &cx[0];
   rx.n_ctx = 1;
   t_eq("ctx order", t_fmt(LOG_FMT_LOGFMT, 0, &rx), "level=info msg=c req=r1 n=1\n");
-  // The fast time formatter agrees with std/datetime over a wide range.
   var tb: CodecBuf;
   codec_buf_init(&tb, 64);
   var tbad: int32 = 0;

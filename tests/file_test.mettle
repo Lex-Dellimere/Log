@@ -21,7 +21,7 @@ fn main() -> int32 {
     var p: string = base + ".{i}";
     file_remove(p);
   }
-  // Each record is 49 bytes, so 10 fit in 500: "level=info target=f msg=r i=NNNN pad=xxxxxxxxxxx\n".
+  // Each record is 49 bytes, so 10 fit in 500.
   var s: LogSink* = log_sink_file(base, LOG_FMT_LOGFMT, LOG_NO_TIME, 500, 3);
   t_ok("opened", s != 0);
   log_add_sink(s);
@@ -33,7 +33,6 @@ fn main() -> int32 {
   t_ok("backup 1", size_of(base + ".1") == 490);
   t_ok("backup 3", size_of(base + ".3") == 490);
   t_ok("no backup 4", size_of(base + ".4") < 0);
-  // The newest records are in the current file, the oldest kept in .3.
   var fd: int64 = file_open(base, FILE_READ);
   var buf: uint8[64];
   file_read_at(fd, &buf[0], 49, 441);

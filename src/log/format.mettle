@@ -1,15 +1,4 @@
-// log/format: turns a LogRecord into bytes.
-//
-//   LOG_FMT_TEXT     2026-11-05T10:53:01.123456Z  INFO net/http: connected peer=10.0.0.2
-//   LOG_FMT_LOGFMT   time=... level=info target=net/http msg=connected peer=10.0.0.2
-//   LOG_FMT_JSON     {"time":"...","level":"info","target":"net/http","msg":"connected",...}
-//   LOG_FMT_SYSLOG   <14>app[123]: connected peer=10.0.0.2   (local socket, RFC 3164 style)
-//   LOG_FMT_RFC5424  <14>1 2026-...Z host app 123 net/http - connected peer=10.0.0.2
-//   LOG_FMT_JOURNAL  PRIORITY=6\nMESSAGE=connected\nPEER=10.0.0.2\n... (journald native)
-//
-// Text, logfmt and JSON records end with a newline; datagram formats do not.
-// Control characters in messages and values are escaped in every format, so
-// one record is always one line (CWE-117, log injection).
+// Turns a LogRecord into text, logfmt, JSON, syslog, RFC 5424 or journald bytes.
 import "std/mem";
 import "std/time";
 import "codec/core/buf";
@@ -24,11 +13,10 @@ export const LOG_FMT_SYSLOG = 3;
 export const LOG_FMT_RFC5424 = 4;
 export const LOG_FMT_JOURNAL = 5;
 
-// Format flags.
-export const LOG_COLOR = 1;       // ANSI colours (text only)
-export const LOG_NO_TIME = 2;     // leave the timestamp out
-export const LOG_THREAD = 4;      // add the thread id
-export const LOG_NO_TARGET = 8;   // leave the target out
+export const LOG_COLOR = 1;
+export const LOG_NO_TIME = 2;
+export const LOG_THREAD = 4;
+export const LOG_NO_TARGET = 8;
 
 // Syslog facilities (RFC 5424 section 6.2.1).
 export const LOG_FAC_USER = 1;
@@ -43,8 +31,6 @@ export struct LogFormat {
   facility: int32;
   pid: int64;
 }
-
-// ---- small writers ----------------------------------------------------------
 
 // Short pieces are copied by hand: a memcpy call costs more than the copy.
 @inline fn log__s(b: CodecBuf*, s: string) {
@@ -103,10 +89,8 @@ fn log__d2(p: uint8*, at: int64, v: int64) {
   p[at + 1] = (uint8)(48 + v % 10);
 }
 
-// RFC 3339 UTC with microseconds: 2026-11-05T10:53:01.123456Z (27 bytes).
-// The date comes from Howard Hinnant's civil_from_days, which is exact for
-// the proleptic Gregorian calendar and much faster than a general formatter.
-// Years outside 0000..9999 fall back to std/datetime.
+// RFC 3339 UTC with microseconds, 27 bytes. The date comes from Hinnant's civil_from_days;
+// years outside 0000..9999 fall back to std/datetime.
 export fn log_put_time(b: CodecBuf*, unix_ns: int64) {
   var secs: int64 = time_floor_div(unix_ns, TIME_SECOND);
   var us: int64 = (unix_ns - secs * TIME_SECOND) / 1000;
@@ -167,7 +151,6 @@ fn log__hex(b: CodecBuf*, v: int32) {
   log__c(b, (int32)digits[v & 15]);
 }
 
-// Writes s with control characters escaped, no quotes.
 fn log__esc(b: CodecBuf*, s: string, quoted: bool) {
   var start: int64 = 0;
   var n: int64 = (int64)s.length;
@@ -244,18 +227,17 @@ fn log__kvs(b: CodecBuf*, fs: LogField*, n: int32, color: bool) {
   }
 }
 
-// ---- text and logfmt --------------------------------------------------------
-
+// SGR colour per level: magenta, blue, green, yellow, red, bold red.
 fn log__color_of(level: int32) -> string {
   switch (log_level_base(level)) {
-    case 1: { return "35"; }      // magenta
-    case 5: { return "34"; }      // blue
-    case 9: { return "32"; }      // green
-    case 13: { return "33"; }     // yellow
-    case 17: { return "31"; }     // red
+    case 1: { return "35"; }
+    case 5: { return "34"; }
+    case 9: { return "32"; }
+    case 13: { return "33"; }
+    case 17: { return "31"; }
     default: { }
   }
-  return "1;31";                  // bold red
+  return "1;31";
 }
 
 fn log__text(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
@@ -314,8 +296,6 @@ fn log__logfmt(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   log__c(b, 10);
 }
 
-// ---- JSON lines -------------------------------------------------------------
-
 fn log__json_fields(w: CodecJson*, fs: LogField*, n: int32) {
   for i in 0..n {
     var v: LogValue* = &fs[i].val;
@@ -357,8 +337,6 @@ fn log__json(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   log__c(b, 10);
 }
 
-// ---- syslog -----------------------------------------------------------------
-
 fn log__pri(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   log__c(b, 60);
   log__i64(b, (int64)(f->facility * 8 + log_level_syslog(r->level)));
@@ -377,9 +355,7 @@ fn log__header(b: CodecBuf*, s: string, max: int64) {
   }
 }
 
-// What a local syslog daemon expects on /dev/log, as glibc's syslog(3)
-// sends it, without the timestamp (journald and rsyslog stamp it on
-// arrival): <PRI>TAG[PID]: MSG
+// <PRI>TAG[PID]: MSG as glibc syslog(3) sends it, without a timestamp (journald and rsyslog add one).
 fn log__syslog(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   log__pri(f, r, b);
   log__header(b, f->tag, 48);
@@ -391,8 +367,7 @@ fn log__syslog(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   log__kvs(b, r->fields, r->n_fields, false);
 }
 
-// RFC 5424 section 6: <PRI>1 TIMESTAMP HOSTNAME APP-NAME PROCID MSGID SD MSG.
-// The target is the MSGID; fields follow the message in logfmt.
+// RFC 5424 section 6: the target is the MSGID and fields follow the message in logfmt.
 fn log__rfc5424(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   log__pri(f, r, b);
   log__s(b, "1 ");
@@ -410,8 +385,6 @@ fn log__rfc5424(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   log__kvs(b, r->ctx, r->n_ctx, false);
   log__kvs(b, r->fields, r->n_fields, false);
 }
-
-// ---- journald native protocol -----------------------------------------------
 
 // Field names are upper-case A-Z, 0-9 and '_', at most 64 bytes, and may not
 // start with '_' or a digit.
@@ -475,8 +448,8 @@ fn log__journal(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   log__jfields(b, r->fields, r->n_fields);
 }
 
-// Appends one formatted record to b. Check b->err afterwards: a fixed
-// buffer that ran out of room has CODEC_ERR_LIMIT set.
+// Text, logfmt and JSON records end with a newline, datagram formats do not.
+// Check b->err afterwards: a fixed buffer that ran out of room has CODEC_ERR_LIMIT set.
 export fn log_format(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   switch (f->kind) {
     case 1: { log__logfmt(f, r, b); }

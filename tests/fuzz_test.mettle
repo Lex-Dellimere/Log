@@ -1,12 +1,9 @@
-// Random input: filters never crash, text and logfmt stay one line with no
-// raw control bytes, and JSON output is always one line of valid JSON (RFC
-// 8259 allows a raw DEL byte, so that one is not escaped there).
+// Random filters and records: filters never crash, text and logfmt stay one line, JSON stays valid.
+// RFC 8259 allows a raw DEL byte, so JSON does not escape it.
 import "std/mem";
 import "codec/core/buf";
 import "log/log";
 import "tutil";
-
-// ---- a small JSON checker (RFC 8259 grammar) --------------------------------
 
 fn ws(s: string, p: int64) -> int64 {
   var i: int64 = p;
@@ -87,8 +84,6 @@ fn json_ok(s: string) -> bool {
   return p == (int64)s.length - 1 && s[p] == '\n';
 }
 
-// ---- random input -----------------------------------------------------------
-
 fn rbytes(mem: uint8*, max: int64) -> string {
   var n: int64 = (int64)(t_rand() % (uint64)max);
   for i: int64 in 0..n {
@@ -120,7 +115,6 @@ fn main() -> int32 {
   var bad_lines: int32 = 0;
   var bad_json: int32 = 0;
   for round in 0..20000 {
-    // Filter specs from a small alphabet and from raw bytes.
     var sp: uint8[48];
     var n: int64 = (int64)(t_rand() % (uint64)48);
     for i: int64 in 0..n { sp[i] = (uint8)alpha[(int64)(t_rand() % (uint64)alpha.length)]; }

@@ -1,7 +1,4 @@
-// mbuild.mettle: the project file for log. `mbuild help` lists its commands.
-//
-// Layout: src/log.mettle is the facade; modules sit in src/log/.
-// Tests: tests/<name>_test.mettle, run with `mbuild test` and `mbuild test -r`.
+// Project file for log; tests are tests/<name>_test.mettle.
 import "mbuild/api";
 
 fn project() {

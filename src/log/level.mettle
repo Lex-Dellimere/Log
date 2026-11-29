@@ -1,9 +1,4 @@
-// log/level: severity levels.
-//
-// The numbers are OpenTelemetry's SeverityNumber from the logs data model:
-// each named level is the first number of a range of four, and a bigger
-// number is more severe. Levels from other systems map in and out without
-// loss, and a filter test is one integer compare.
+// Severity levels on OpenTelemetry SeverityNumbers: each name starts a range of four.
 import "std/core";
 
 export const LOG_TRACE = 1;
@@ -12,7 +7,7 @@ export const LOG_INFO = 9;
 export const LOG_WARN = 13;
 export const LOG_ERROR = 17;
 export const LOG_FATAL = 21;
-export const LOG_OFF = 25;      // above every level: nothing passes
+export const LOG_OFF = 25;
 
 // The named level a number falls in: 10 is still INFO.
 export fn log_level_base(level: int32) -> int32 {
@@ -25,7 +20,7 @@ export fn log_level_base(level: int32) -> int32 {
   return LOG_OFF;
 }
 
-// Upper-case name, for people: "INFO".
+// "INFO".
 export fn log_level_name(level: int32) -> string {
   switch (log_level_base(level)) {
     case 1: { return "TRACE"; }
@@ -39,7 +34,7 @@ export fn log_level_name(level: int32) -> string {
   return "OFF";
 }
 
-// Lower-case name, for machines (JSON and logfmt): "info".
+// "info", for JSON and logfmt.
 export fn log_level_key(level: int32) -> string {
   switch (log_level_base(level)) {
     case 1: { return "trace"; }
@@ -67,8 +62,7 @@ fn log__ieq(a: string, b: string) -> bool {
   return true;
 }
 
-// Reads a level name, any case: trace, debug, info, warn or warning,
-// error or err, fatal, critical or crit, off or none; or a number 1..25.
+// Reads a name in any case (also warning, err, critical, crit, none) or a number 1..25.
 // Returns -1 for anything else.
 export fn log_level_parse(s: string) -> int32 {
   if (s.length == 0) { return -1; }
@@ -95,11 +89,11 @@ export fn log_level_parse(s: string) -> int32 {
 // The syslog severity (RFC 5424 section 6.2.1) for a level.
 export fn log_level_syslog(level: int32) -> int32 {
   switch (log_level_base(level)) {
-    case 21: { return 2; }   // critical
-    case 17: { return 3; }   // error
-    case 13: { return 4; }   // warning
-    case 9: { return 6; }    // informational
+    case 21: { return 2; }
+    case 17: { return 3; }
+    case 13: { return 4; }
+    case 9: { return 6; }
     default: { }
   }
-  return 7;                  // debug (and trace)
+  return 7;
 }

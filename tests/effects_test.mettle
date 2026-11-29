@@ -1,5 +1,4 @@
-// log called from a closed function type, as alph actors and offload jobs
-// call it: `with alloc, syscall` must be enough for every log call.
+// Calls log from function types with alloc, syscall, as alph actors and offload jobs do.
 import "std/thread";
 import "log/log";
 import "tutil";

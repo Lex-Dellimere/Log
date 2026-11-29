@@ -1,12 +1,4 @@
-// log/sink: where records go.
-//
-// A sink has a level, a format and a writer. The writer gets whole records
-// as bytes: one call per record when the sink is synchronous, and batches
-// from a background thread once log_sink_async has been called on it.
-//
-// Writers here: stdout/stderr, files with size or daily rotation, an
-// in-memory buffer (for tests), local syslog, journald, and a callback that
-// gets the record itself instead of bytes.
+// Sinks: stderr, fd, files with rotation, memory, syslog, journald, callbacks and async queues.
 import "std/mem";
 import "std/env";
 import "std/term";
@@ -22,8 +14,7 @@ import "unix.linux.mettle" if linux;
 import "unix.other.mettle" if windows;
 import "unix.other.mettle" if macos;
 
-// Queue policies for log_sink_async.
-export const LOG_BLOCK = 0;   // a full queue makes the caller wait
+export const LOG_BLOCK = 0;
 export const LOG_DROP = 1;    // a full queue drops records below ERROR and counts them
 
 export struct LogSlot {
@@ -37,10 +28,10 @@ export struct LogQueue {
   slots: LogSlot*;
   mask: int32;
   policy: int32;
-  tail: int32;          // claims made by producers
-  head: int32;          // next slot the writer reads (writer only)
-  done: int32;          // records written so far
-  dropped: int32;       // records dropped since the last report
+  tail: int32;
+  head: int32;
+  done: int32;
+  dropped: int32;
   stop: int32;
   spaces: SyncSem;
   items: SyncSem;
@@ -58,11 +49,11 @@ export struct LogSink {
   on_record: fn(rawptr, LogRecord*) -> int32 with alloc, syscall;   // set: gets records, not bytes
   packet: bool;                                 // each record is one datagram: never batch
   queue: LogQueue*;
-  thread: int64;                                // writer thread of an async sink
+  thread: int64;
   closer: fn(rawptr) -> int32 with alloc, syscall;
 }
 
-// ---- atomics (std/thread has 32-bit ones) ----------------------------------
+// Atomic load, store and add on int32 from std/thread's exchange and compare-exchange.
 
 export fn log__load(p: int32*) -> int32 { return atomic_compare_exchange_i32(p, 0, 0); }
 export fn log__store(p: int32*, v: int32) { atomic_exchange_i32(p, v); }
@@ -75,8 +66,6 @@ export fn log__add(p: int32*, d: int32) -> int32 {
   }
   return c;
 }
-
-// ---- making sinks -----------------------------------------------------------
 
 export fn log_sink_new(kind: int32, flags: int32) -> LogSink* {
   var s: LogSink* = new LogSink;
@@ -91,8 +80,6 @@ export fn log_sink_new(kind: int32, flags: int32) -> LogSink* {
 // Records below level are skipped by this sink (the filter still applies).
 export fn log_sink_level(s: LogSink*, level: int32) { s->level = level; }
 
-// ---- stdout and stderr ------------------------------------------------------
-
 fn log__fd_write(ctx: rawptr, p: uint8*, n: int64) -> int64 {
   var fd: int64 = (int64)ctx;
   var off: int64 = 0;
@@ -104,9 +91,8 @@ fn log__fd_write(ctx: rawptr, p: uint8*, n: int64) -> int64 {
   return off;
 }
 
-// Whether to colour output to fd: METTLE_LOG_STYLE=always|never|auto, then
-// NO_COLOR (no-color.org) and CLICOLOR_FORCE, then TERM=dumb, then whether
-// fd is a terminal.
+// Colour decision for fd: METTLE_LOG_STYLE, then NO_COLOR and CLICOLOR_FORCE, then TERM=dumb,
+// then whether fd is a terminal.
 export fn log_color_auto(fd: int64) -> bool {
   var style: string = env_get_or("METTLE_LOG_STYLE", "auto");
   if (style == "always") { return true; }
@@ -118,8 +104,7 @@ export fn log_color_auto(fd: int64) -> bool {
   return term_is_tty(fd);
 }
 
-// Writes to an open descriptor (1 for stdout, 2 for stderr). One write
-// call per record, so lines from different threads never mix.
+// One write call per record, so lines from different threads never mix.
 export fn log_sink_fd(fd: int64, kind: int32, flags: int32) -> LogSink* {
   var s: LogSink* = log_sink_new(kind, flags);
   s->write = &log__fd_write;
@@ -127,14 +112,11 @@ export fn log_sink_fd(fd: int64, kind: int32, flags: int32) -> LogSink* {
   return s;
 }
 
-// Human text on stderr, coloured when log_color_auto(2) says so.
 export fn log_sink_stderr(kind: int32, flags: int32) -> LogSink* {
   var f: int32 = flags;
   if (kind == LOG_FMT_TEXT && log_color_auto(2)) { f = f | LOG_COLOR; }
   return log_sink_fd(2, kind, f);
 }
-
-// ---- files ------------------------------------------------------------------
 
 export struct LogFile {
   path: string;        // owned
@@ -144,7 +126,7 @@ export struct LogFile {
   keep: int32;         // rotated files kept: path.1 .. path.keep
   daily: bool;
   day: int64;          // days since 1970 of the current file (daily)
-  failed: int64;       // write errors
+  failed: int64;
   mu: SyncMutex;
 }
 
@@ -172,13 +154,11 @@ fn log__today() -> int64 {
   return time_floor_div(time_unix_ns(), TIME_DAY);
 }
 
-// path.N, as a new string.
 fn log__numbered(path: string, n: int32) -> string {
   return path + ".{n}";
 }
 
-// Size rotation in the logrotate / spdlog style: path.keep is removed,
-// path.i becomes path.(i+1), path becomes path.1, and a new path starts.
+// path.keep is removed, path.i becomes path.(i+1), path becomes path.1.
 fn log__rotate_size(f: LogFile*) {
   file_close(f->fd);
   f->fd = -1;
@@ -202,7 +182,7 @@ fn log__rotate_size(f: LogFile*) {
   log__open_file(f, true);
 }
 
-// Daily rotation: path becomes path.YYYY-MM-DD for the day that ended.
+// path becomes path.YYYY-MM-DD for the day that ended.
 fn log__rotate_day(f: LogFile*, today: int64) {
   file_close(f->fd);
   f->fd = -1;
@@ -271,9 +251,7 @@ fn log__file_sink(path: string, kind: int32, flags: int32) -> LogSink* {
   return s;
 }
 
-// Appends to path. When a record would take the file past max_bytes, the
-// file is rotated, keeping keep old files (path.1 is the newest). max_bytes
-// 0 never rotates. Returns 0 if the file cannot be opened.
+// max_bytes 0 never rotates; path.1 is the newest backup. Returns 0 if the file cannot be opened.
 export fn log_sink_file(path: string, kind: int32, flags: int32, max_bytes: int64, keep: int32) -> LogSink* {
   var s: LogSink* = log__file_sink(path, kind, flags);
   if (s == 0) { return s; }
@@ -283,8 +261,7 @@ export fn log_sink_file(path: string, kind: int32, flags: int32, max_bytes: int6
   return s;
 }
 
-// Appends to path and starts a new file at each UTC midnight; the old one
-// is renamed path.YYYY-MM-DD. Old days are never deleted by the logger.
+// Starts a new file at each UTC midnight; old days are never deleted. Returns 0 if the file cannot be opened.
 export fn log_sink_file_daily(path: string, kind: int32, flags: int32) -> LogSink* {
   var s: LogSink* = log__file_sink(path, kind, flags);
   if (s == 0) { return s; }
@@ -293,8 +270,6 @@ export fn log_sink_file_daily(path: string, kind: int32, flags: int32) -> LogSin
   f->day = log__today();
   return s;
 }
-
-// ---- memory (for tests) -----------------------------------------------------
 
 export struct LogMem {
   buf: CodecBuf;
@@ -309,7 +284,7 @@ fn log__mem_write(ctx: rawptr, p: uint8*, n: int64) -> int64 {
   return n;
 }
 
-// Keeps every record in memory; read them with log_sink_text.
+// Read the records with log_sink_text.
 export fn log_sink_memory(kind: int32, flags: int32) -> LogSink* {
   var m: LogMem* = new LogMem;
   codec_buf_init(&m->buf, 1024);
@@ -319,7 +294,7 @@ export fn log_sink_memory(kind: int32, flags: int32) -> LogSink* {
   return s;
 }
 
-// Everything a memory sink holds, as a view (valid until the next record).
+// A view, valid until the next record.
 export fn log_sink_text(s: LogSink*) -> string {
   var m: LogMem* = (LogMem*)s->ctx;
   return codec_buf_view(&m->buf);
@@ -331,8 +306,6 @@ export fn log_sink_clear(s: LogSink*) {
   codec_buf_clear(&m->buf);
   sync_mutex_unlock(&m->mu);
 }
-
-// ---- local sockets: syslog and journald -------------------------------------
 
 export struct LogUnix {
   fd: int64;
@@ -354,7 +327,7 @@ fn log__unix_closer(ctx: rawptr) -> int32 {
   return 0;
 }
 
-// Sends each record as one datagram to the Unix socket at path.
+// Returns 0 if the socket cannot be opened.
 export fn log_sink_unix(path: string, kind: int32, tag: string) -> LogSink* {
   var u: LogUnix* = new LogUnix;
   u->fd = log__unix_open();
@@ -369,19 +342,17 @@ export fn log_sink_unix(path: string, kind: int32, tag: string) -> LogSink* {
   return s;
 }
 
-// The local syslog daemon on /dev/log. facility is a LOG_FAC_* number.
+// Writes to /dev/log; facility is a LOG_FAC_* number. Returns 0 if the socket cannot be opened.
 export fn log_sink_syslog(tag: string, facility: int32) -> LogSink* {
   var s: LogSink* = log_sink_unix("/dev/log", LOG_FMT_SYSLOG, tag);
   if (s != 0) { s->fmt.facility = facility; }
   return s;
 }
 
-// systemd-journald's native socket. Fields keep their names (upper-cased).
+// journald's native socket; field names are upper-cased.
 export fn log_sink_journal(tag: string) -> LogSink* {
   return log_sink_unix("/run/systemd/journal/socket", LOG_FMT_JOURNAL, tag);
 }
-
-// ---- callback ---------------------------------------------------------------
 
 // Calls cb with each record, unformatted, on the logging thread. The record
 // and everything in it are borrowed for the call.
@@ -392,14 +363,9 @@ export fn log_sink_callback(cb: fn(rawptr, LogRecord*) -> int32 with alloc, sysc
   return s;
 }
 
-// ---- async queue ------------------------------------------------------------
-//
-// A bounded multi-producer queue of formatted records with one writer
-// thread. Producers format on their own thread, take a free slot with a
-// semaphore and an atomic counter, copy the bytes in and mark the slot
-// ready; no lock is held. The writer drains every ready slot, joins them
-// into one write (unless the sink sends datagrams), and reports dropped
-// records with a WARN record of its own.
+// Bounded queue of formatted records with one writer thread and no lock: producers claim a slot with a
+// semaphore and an atomic counter. The writer joins ready slots into one write (not for datagrams)
+// and reports drops with a WARN record.
 
 fn log__queue_flush_batch(s: LogSink*, q: LogQueue*) {
   if (q->batch.len > 0) {
@@ -461,10 +427,8 @@ fn log__queue_main(arg: cstring) -> uint32 {
   return 0;
 }
 
-// Moves the sink's writing to a background thread with a queue of capacity
-// records (rounded up to a power of two). policy is LOG_BLOCK or LOG_DROP;
-// with LOG_DROP, ERROR and FATAL records still wait rather than be lost.
-// Call before the sink is added. Returns false if it could not start.
+// capacity is rounded up to a power of two. With LOG_DROP, ERROR and FATAL records still wait.
+// Call before the sink is added. Returns false if the thread could not start.
 export fn log_sink_async(s: LogSink*, capacity: int32, policy: int32) -> bool {
   if (s->queue != 0 || s->on_record != 0) { return false; }
   var cap: int32 = 16;
@@ -484,7 +448,6 @@ export fn log_sink_async(s: LogSink*, capacity: int32, policy: int32) -> bool {
   return true;
 }
 
-// Records dropped by a LOG_DROP queue and not yet reported.
 export fn log_sink_dropped(s: LogSink*) -> int32 {
   if (s->queue == 0) { return 0; }
   return log__load(&s->queue->dropped);
@@ -518,8 +481,7 @@ export fn log__queue_push(s: LogSink*, p: uint8*, n: int64, level: int32) {
   sync_sem_release(&q->items);
 }
 
-// Waits until every record queued before this call has been written, or
-// timeout_ms passes (negative waits forever). True when drained.
+// A negative timeout_ms waits forever. True when drained.
 export fn log_sink_flush(s: LogSink*, timeout_ms: int64) -> bool {
   var q: LogQueue* = s->queue;
   if (q == 0) { return true; }

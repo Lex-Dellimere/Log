@@ -16,7 +16,6 @@ export fn t_ok(name: string, cond: bool) {
   }
 }
 
-// Checks got == want and prints both when they differ.
 export fn t_eq(name: string, got: string, want: string) {
   var same: bool = got == want;
   t_ok(name, same);

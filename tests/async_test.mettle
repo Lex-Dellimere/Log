@@ -1,5 +1,4 @@
-// Many threads logging into async sinks: nothing lost with LOG_BLOCK, every
-// record counted with LOG_DROP, lines never torn.
+// Many threads logging into async sinks: nothing lost with LOG_BLOCK, drops counted with LOG_DROP.
 import "std/io";
 import "std/thread";
 import "std/conv";
@@ -80,7 +79,6 @@ fn main() -> int32 {
   check_lines(log_sink_text(syn), total);
   log_shutdown();     // writes the last drop report
   var got: int64 = check_lines(log_sink_text(drp), -1);
-  // Sum the dropped= reports.
   var text: string = log_sink_text(drp);
   var dropped: int64 = 0;
   var at: int64 = 0;

@@ -1,18 +1,4 @@
-// log/logger: loggers, the global filter and the calls that log.
-//
-//   var lg: LogLogger* = log_logger("net/http");
-//   log_info(lg, "connected", log_str("peer", addr), log_int("port", 443));
-//   if (log_on(lg, LOG_DEBUG)) { ... costly work for a debug record ... }
-//
-// The first log call sets things up from the environment unless log_init
-// or log_add_sink came first: METTLE_LOG is the filter (default "info"),
-// METTLE_LOG_FORMAT picks text, logfmt or json, and records go to stderr.
-//
-// Cost when a level is off: one compare against a global floor (the most
-// verbose level any target allows) and, past that, one compare against the
-// logger's cached level. Each logger caches its level until the filter
-// changes. Field arguments are still built, so put costly ones behind
-// log_on.
+// Loggers, the global filter and the log_* calls.
 import "std/mem";
 import "std/env";
 import "std/time";
@@ -54,8 +40,6 @@ fn log__copy_str(s: string) -> string {
   return out;
 }
 
-// ---- setup ------------------------------------------------------------------
-
 fn log__default_sink() -> LogSink* {
   var name: string = env_get_or("METTLE_LOG_FORMAT", "text");
   var kind: int32 = LOG_FMT_TEXT;
@@ -92,13 +76,11 @@ fn log__setup() {
   log__store(&g_log_setup, 2);
 }
 
-// Sets up logging from the environment now (it also happens on first use).
 export fn log_init() {
   log__setup();
 }
 
-// Replaces the filter. Returns how many directives could not be read
-// (those are skipped). Safe while other threads log.
+// Returns how many directives were unreadable (they are skipped). Safe while other threads log.
 export fn log_set_filter(spec: string) -> int32 {
   log__install_filter(spec);
   return g_log_filter->bad;
@@ -123,7 +105,6 @@ export fn log_add_sink(s: LogSink*) -> bool {
   return true;
 }
 
-// Waits until async sinks have written everything logged so far.
 export fn log_flush() {
   var n: int32 = log__load(&g_log_nsinks);
   for i in 0..n { log_sink_flush(g_log_sinks[i], -1); }
@@ -136,8 +117,6 @@ export fn log_shutdown() {
   for i in 0..n { log_sink_close(g_log_sinks[i]); }
 }
 
-// ---- loggers ----------------------------------------------------------------
-
 // A logger for target (copied). Make one per module and keep it; loggers
 // are never freed.
 export fn log_logger(target: string) -> LogLogger* {
@@ -146,14 +125,12 @@ export fn log_logger(target: string) -> LogLogger* {
   return lg;
 }
 
-// The logger with no target.
 export fn log_root() -> LogLogger* {
   if (g_log_root == 0) { g_log_root = log_logger(""); }
   return g_log_root;
 }
 
-// A child of lg that adds fields to every record, like slog's With and
-// zap's With. The fields' keys and string values are copied.
+// The fields' keys and string values are copied.
 export fn log_with(lg: LogLogger*, fields: LogField[..]) -> LogLogger* {
   var c: LogLogger* = log_logger(lg->target);
   var n: int32 = lg->n_ctx + (int32)fields.length;
@@ -180,14 +157,11 @@ export fn log_with(lg: LogLogger*, fields: LogField[..]) -> LogLogger* {
   return level >= lg->min;
 }
 
-// True when a record at level from lg would be kept.
 @inline export fn log_on(lg: LogLogger*, level: int32) -> bool {
   if (level < g_log_floor) { return false; }
   if (lg->gen == g_log_gen && g_log_setup == 2) { return level >= lg->min; }
   return log__on_slow(lg, level);
 }
-
-// ---- emitting ---------------------------------------------------------------
 
 fn log__dispatch(s: LogSink*, r: LogRecord*) {
   if (r->level < s->level) { return; }
@@ -214,9 +188,7 @@ fn log__dispatch(s: LogSink*, r: LogRecord*) {
   if (heap) { codec_buf_free(&b); }
 }
 
-// Sends a record to every sink, skipping the filter (the caller checked).
-// fields may be 0 when n is 0. telemetry's TmKV arrays can be passed with a
-// cast: the layouts match.
+// Skips the filter. fields may be 0 when n is 0.
 export fn log_emit(lg: LogLogger*, level: int32, msg: string, fields: LogField*, n: int32) {
   var r: LogRecord;
   r.level = level;

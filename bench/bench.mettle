@@ -1,10 +1,4 @@
-// bench: what a log call costs. Run with `mbuild bench` (release build).
-//
-//   off        a debug call while the filter is at info
-//   on/null    an info record formatted as logfmt, written to a writer that
-//              throws it away
-//   json/null  the same as JSON
-//   async      logfmt through an async queue to /dev/null, 4 threads
+// Cost of a log call: off, on/null, json/null and async. Run with `mbuild bench`.
 import "std/io";
 import "std/time";
 import "std/thread";

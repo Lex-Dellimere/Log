@@ -1,14 +1,4 @@
-// log/filter: per-target level filters, written like RUST_LOG.
-//
-//   "info"                         everything at INFO and above
-//   "warn,net=debug,net/http=trace" WARN by default, more for net
-//   "db=off"                       nothing from db
-//   "alph"                         a target alone means every level
-//
-// Directives are split on commas. Each is LEVEL, TARGET or TARGET=LEVEL.
-// A directive matches a target that equals it or starts with it followed by
-// '/', '.' or ':', so "net" covers "net/http" and "net::tcp" but not
-// "network". The longest matching directive wins, as in env_logger.
+// Per-target level filters in RUST_LOG syntax.
 import "std/mem";
 import "level";
 
@@ -22,8 +12,8 @@ export struct LogFilter {
   dirs: LogDirective*;
   n: int32;
   default_level: int32;
-  floor: int32;          // the lowest level any target lets through
-  bad: int32;            // directives that could not be read (they are skipped)
+  floor: int32;
+  bad: int32;
 }
 
 fn log__space(c: uint8) -> bool {
@@ -37,8 +27,7 @@ fn log__view(p: uint8*, n: int64) -> string {
   return s;
 }
 
-// Reads spec into f. Unreadable directives are counted in f->bad and
-// skipped; the rest still apply. An empty spec means INFO.
+// Unreadable directives are counted in f->bad and skipped. An empty spec means INFO.
 export fn log_filter_parse(spec: string, f: LogFilter*) {
   var n: int64 = (int64)spec.length;
   f->text = (uint8*)malloc(n + 1);
@@ -107,8 +96,7 @@ export fn log_filter_free(f: LogFilter*) {
   f->n = 0;
 }
 
-// True when directive d covers target: empty, equal, or a prefix that ends
-// at a separator.
+// An empty directive matches everything; otherwise equal, or a prefix followed by '/', '.' or ':'.
 export fn log_target_matches(d: string, target: string) -> bool {
   if (d.length == 0) { return true; }
   if (d.length > target.length) { return false; }
@@ -120,7 +108,6 @@ export fn log_target_matches(d: string, target: string) -> bool {
   return c == '/' || c == '.' || c == ':';
 }
 
-// The lowest level that passes for target.
 export fn log_filter_level(f: LogFilter*, target: string) -> int32 {
   var best: int64 = -1;
   var lv: int32 = f->default_level;
