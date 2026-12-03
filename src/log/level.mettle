@@ -1,4 +1,4 @@
-// Severity levels on OpenTelemetry SeverityNumbers: each name starts a range of four.
+// severity levels on OpenTelemetry SeverityNumbers: each name starts a range of four
 import "std/core";
 
 export const LOG_TRACE = 1;
@@ -9,7 +9,7 @@ export const LOG_ERROR = 17;
 export const LOG_FATAL = 21;
 export const LOG_OFF = 25;
 
-// The named level a number falls in: 10 is still INFO.
+// the named level a number falls in: 10 is still INFO
 export fn log_level_base(level: int32) -> int32 {
   if (level < LOG_DEBUG) { return LOG_TRACE; }
   if (level < LOG_INFO) { return LOG_DEBUG; }
@@ -20,7 +20,7 @@ export fn log_level_base(level: int32) -> int32 {
   return LOG_OFF;
 }
 
-// "INFO".
+// "INFO"
 export fn log_level_name(level: int32) -> string {
   switch (log_level_base(level)) {
     case 1: { return "TRACE"; }
@@ -34,7 +34,7 @@ export fn log_level_name(level: int32) -> string {
   return "OFF";
 }
 
-// "info", for JSON and logfmt.
+// "info", for JSON and logfmt
 export fn log_level_key(level: int32) -> string {
   switch (log_level_base(level)) {
     case 1: { return "trace"; }
@@ -62,8 +62,8 @@ fn log__ieq(a: string, b: string) -> bool {
   return true;
 }
 
-// Reads a name in any case (also warning, err, critical, crit, none) or a number 1..25.
-// Returns -1 for anything else.
+// reads a name in any case (also warning, err, critical, crit, none) or a number 1..25.
+// returns -1 for anything else
 export fn log_level_parse(s: string) -> int32 {
   if (s.length == 0) { return -1; }
   if (s[0] >= '0' && s[0] <= '9') {
@@ -86,7 +86,7 @@ export fn log_level_parse(s: string) -> int32 {
   return -1;
 }
 
-// The syslog severity (RFC 5424 section 6.2.1) for a level.
+// the syslog severity (RFC 5424 section 6.2.1) for a level
 export fn log_level_syslog(level: int32) -> int32 {
   switch (log_level_base(level)) {
     case 21: { return 2; }

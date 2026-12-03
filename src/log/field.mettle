@@ -1,5 +1,5 @@
-// Key-value fields, borrowed for the call: the caller owns the array, keys and strings.
-// Kinds 0..3 and the layout match telemetry's TmKV, so arrays cast; a sink that keeps a field must copy it.
+// key-value fields, borrowed for the call: the caller owns the array, keys and strings
+// kinds 0..3 and the layout match telemetry's TmKV, so arrays cast. a sink must copy kept fields
 
 export const LOG_INT = 0;
 export const LOG_F64 = 1;
@@ -60,7 +60,7 @@ export struct LogField {
   return kv;
 }
 
-// Text output reads "1.5ms", JSON gets the nanoseconds.
+// text output reads "1.5ms", JSON gets the nanoseconds
 @inline export fn log_dur(key: string, ns: int64) -> LogField {
   var kv: LogField;
   kv.key = key;
@@ -69,12 +69,12 @@ export struct LogField {
   return kv;
 }
 
-// Under the key "error".
+// under the key "error"
 @inline export fn log_err(msg: string) -> LogField {
   return log_str("error", msg);
 }
 
-// What sinks see; every view is borrowed for the call.
+// what sinks see. every view is borrowed for the call
 export struct LogRecord {
   level: int32;
   target: string;

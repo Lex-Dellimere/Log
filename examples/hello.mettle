@@ -1,4 +1,4 @@
-// Try: METTLE_LOG=warn,app/db=trace METTLE_LOG_FORMAT=json ./hello
+// try: METTLE_LOG=warn,app/db=trace METTLE_LOG_FORMAT=json ./hello
 import "log/log";
 
 fn main() -> int32 {

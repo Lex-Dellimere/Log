@@ -1,4 +1,4 @@
-// Facade: re-exports every log/ module.
+// facade: re-exports every log/ module
 
 import "log/level";
 import "log/field";

@@ -1,4 +1,4 @@
-// Exact output of every format, escaping, and the record layout.
+// exact output of every format, escaping, and the record layout
 import "std/mem";
 import "std/time";
 import "codec/core/buf";
@@ -55,7 +55,8 @@ fn main() -> int32 {
   t_eq("text time", codec_buf_view(&b), "2025-11-05T09:53:01.123456Z  WARN x: m\n");
   codec_buf_free(&b);
 
-  var bad: LogRecord = rec(LOG_ERROR, "t", "line1\nline2\\x", log_str("k ey=", "a \"b\"\\\n"), log_str("e", ""));
+  var bad: LogRecord =
+      rec(LOG_ERROR, "t", "line1\nline2\\x", log_str("k ey=", "a \"b\"\\\n"), log_str("e", ""));
   t_eq("text escape", t_fmt(LOG_FMT_TEXT, 0, &bad),
     "ERROR t: line1\\nline2\\x k_ey_=\"a \\\"b\\\"\\\\\\n\" e=\"\"\n");
   t_eq("logfmt escape", t_fmt(LOG_FMT_LOGFMT, 0, &bad),
@@ -63,7 +64,9 @@ fn main() -> int32 {
   t_eq("json escape", t_fmt(LOG_FMT_JSON, 0, &bad),
     "{{\"level\":\"error\",\"target\":\"t\",\"msg\":\"line1\\nline2\\\\x\",\"k ey=\":\"a \\\"b\\\"\\\\\\n\",\"e\":\"\"}\n");
   var cb: uint8[3];
-  cb[0] = (uint8)65; cb[1] = (uint8)27; cb[2] = (uint8)66;
+  cb[0] = (uint8)65;
+  cb[1] = (uint8)27;
+  cb[2] = (uint8)66;
   var ctl: string;
   ctl.chars = &cb[0];
   ctl.length = 3;
@@ -77,7 +80,14 @@ fn main() -> int32 {
   t_ok("journal key fix", str_ends_with(j, "F_9X=v\n"));
 
   var zero: float64 = 0.0;
-  var rf: LogRecord = rec(LOG_INFO, "", "f", log_f64("n", zero / zero), log_f64("p", 1.0 / zero), log_f64("m", -1.0 / zero));
+  var rf: LogRecord = rec(
+    LOG_INFO,
+    "",
+    "f",
+    log_f64("n", zero / zero),
+    log_f64("p", 1.0 / zero),
+    log_f64("m", -1.0 / zero)
+  );
   t_eq("text floats", t_fmt(LOG_FMT_TEXT, 0, &rf), " INFO f n=NaN p=+Inf m=-Inf\n");
   t_eq("json floats", t_fmt(LOG_FMT_JSON, 0, &rf), "{{\"level\":\"info\",\"msg\":\"f\",\"n\":null,\"p\":null,\"m\":null}\n");
 

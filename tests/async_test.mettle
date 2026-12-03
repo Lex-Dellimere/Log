@@ -1,4 +1,4 @@
-// Many threads logging into async sinks: nothing lost with LOG_BLOCK, drops counted with LOG_DROP.
+// many threads logging into async sinks: nothing lost with LOG_BLOCK, drops counted with LOG_DROP
 import "std/io";
 import "std/thread";
 import "std/conv";
@@ -17,7 +17,13 @@ fn find(s: string, needle: string) -> int64 {
 fn worker(arg: cstring) -> uint32 {
   var id: int64 = (int64)arg;
   for i in 0..EACH {
-    log_info(g_lg, "tick", log_int("t", id), log_int("i", (int64)i), log_str("pad", "abcdefghijklmnopqrstuvwxyz"));
+    log_info(
+      g_lg,
+      "tick",
+      log_int("t", id),
+      log_int("i", (int64)i),
+      log_str("pad", "abcdefghijklmnopqrstuvwxyz")
+    );
   }
   return 0;
 }
@@ -25,10 +31,13 @@ fn worker(arg: cstring) -> uint32 {
 fn run_threads() {
   var hs: int64[8];
   for t in 0..THREADS { hs[t] = CreateThread(0, 0, &worker, (cstring)(int64)t, 0, 0); }
-  for t in 0..THREADS { thread_join_infinite(hs[t]); thread_close(hs[t]); }
+  for t in 0..THREADS {
+    thread_join_infinite(hs[t]);
+    thread_close(hs[t]);
+  }
 }
 
-// Every line is whole and every (thread, index) pair appears once.
+// every line is whole and every (thread, index) pair appears once
 fn check_lines(text: string, want: int64) -> int64 {
   var seen: bool[] = new bool[THREADS * EACH];
   var pos: int64 = 0;
@@ -41,7 +50,8 @@ fn check_lines(text: string, want: int64) -> int64 {
     pos = end + 1;
     if (str_contains(line, "dropped=")) { continue; }
     lines = lines + 1;
-    if (!str_starts_with(line, "level=info target=w msg=tick t=") || !str_ends_with(line, " pad=abcdefghijklmnopqrstuvwxyz")) {
+    if (!str_starts_with(line, "level=info target=w msg=tick t=") ||
+        !str_ends_with(line, " pad=abcdefghijklmnopqrstuvwxyz")) {
       good = false;
       continue;
     }
@@ -49,7 +59,10 @@ fn check_lines(text: string, want: int64) -> int64 {
     var rest: string = str_slice(line, 35, (int64)line.length - 35);
     var sp: int64 = find(rest, " ");
     var i: int64 = str_to_i64_or(str_slice(rest, 0, sp), -1);
-    if (t < 0 || t >= THREADS || i < 0 || i >= EACH) { good = false; continue; }
+    if (t < 0 || t >= THREADS || i < 0 || i >= EACH) {
+      good = false;
+      continue;
+    }
     if (seen[t * EACH + i]) { good = false; }
     seen[t * EACH + i] = true;
   }

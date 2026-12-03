@@ -1,4 +1,4 @@
-// Turns a LogRecord into text, logfmt, JSON, syslog, RFC 5424 or journald bytes.
+// turns a LogRecord into text, logfmt, JSON, syslog, RFC 5424 or journald bytes
 import "std/mem";
 import "std/time";
 import "codec/core/buf";
@@ -18,7 +18,7 @@ export const LOG_NO_TIME = 2;
 export const LOG_THREAD = 4;
 export const LOG_NO_TARGET = 8;
 
-// Syslog facilities (RFC 5424 section 6.2.1).
+// syslog facilities (RFC 5424 section 6.2.1)
 export const LOG_FAC_USER = 1;
 export const LOG_FAC_DAEMON = 3;
 export const LOG_FAC_LOCAL0 = 16;
@@ -27,15 +27,18 @@ export struct LogFormat {
   kind: int32;
   flags: int32;
   tag: string;        // syslog APP-NAME / SYSLOG_IDENTIFIER
-  host: string;       // RFC 5424 HOSTNAME; empty writes "-"
+  host: string;       // RFC 5424 HOSTNAME, empty writes "-"
   facility: int32;
   pid: int64;
 }
 
-// Short pieces are copied by hand: a memcpy call costs more than the copy.
+// short pieces are copied by hand: a memcpy call costs more than the copy
 @inline fn log__s(b: CodecBuf*, s: string) {
   var n: int64 = (int64)s.length;
-  if (n > 32) { codec_buf_bytes(b, s.chars, n); return; }
+  if (n > 32) {
+    codec_buf_bytes(b, s.chars, n);
+    return;
+  }
   if (b->cap - b->len < n || b->err != 0) {
     if (codec_buf_reserve(b, n) == 0) { return; }
   }
@@ -66,12 +69,19 @@ fn log__u64(b: CodecBuf*, v: uint64) {
 }
 
 fn log__f64(b: CodecBuf*, v: float64) {
-  if (v != v) { log__s(b, "NaN"); return; }
+  if (v != v) {
+    log__s(b, "NaN");
+    return;
+  }
   var p: uint8* = codec_buf_reserve(b, 40);
   if (p == 0) { return; }
   var n: int32 = codec_format_f64(v, p);
   if (n == 0) {
-    if (v > 0.0) { log__s(b, "+Inf"); } else { log__s(b, "-Inf"); }
+    if (v > 0.0) {
+      log__s(b, "+Inf");
+    } else {
+      log__s(b, "-Inf");
+    }
     return;
   }
   b->len = b->len + (int64)n;
@@ -89,8 +99,8 @@ fn log__d2(p: uint8*, at: int64, v: int64) {
   p[at + 1] = (uint8)(48 + v % 10);
 }
 
-// RFC 3339 UTC with microseconds, 27 bytes. The date comes from Hinnant's civil_from_days;
-// years outside 0000..9999 fall back to std/datetime.
+// RFC 3339 UTC with microseconds, 27 bytes. the date comes from Hinnant's civil_from_days.
+// years outside 0000..9999 fall back to std/datetime
 export fn log_put_time(b: CodecBuf*, unix_ns: int64) {
   var secs: int64 = time_floor_div(unix_ns, TIME_SECOND);
   var us: int64 = (unix_ns - secs * TIME_SECOND) / 1000;
@@ -136,7 +146,7 @@ export fn log_put_time(b: CodecBuf*, unix_ns: int64) {
   b->len = b->len + 27;
 }
 
-// An ANSI SGR escape (ECMA-48): ESC [ code m
+// an ANSI SGR escape (ECMA-48): ESC [ code m
 fn log__sgr(b: CodecBuf*, code: string) {
   log__c(b, 27);
   log__c(b, 91);
@@ -173,7 +183,7 @@ fn log__esc(b: CodecBuf*, s: string, quoted: bool) {
 }
 
 // logfmt quoting: quote when empty or when it holds a space, '=', '"' or a
-// control character.
+// control character
 fn log__needs_quote(s: string) -> bool {
   if (s.length == 0) { return true; }
   for c in s {
@@ -193,10 +203,16 @@ fn log__val_str(b: CodecBuf*, s: string) {
   }
 }
 
-// A key for logfmt and text: spaces, '=', '"' and control bytes become '_'.
+// a key for logfmt and text: spaces, '=', '"' and control bytes become '_'
 fn log__key(b: CodecBuf*, k: string) {
-  if (k.length == 0) { log__c(b, 95); return; }
-  if (!log__needs_quote(k)) { codec_buf_bytes(b, k.chars, (int64)k.length); return; }
+  if (k.length == 0) {
+    log__c(b, 95);
+    return;
+  }
+  if (!log__needs_quote(k)) {
+    codec_buf_bytes(b, k.chars, (int64)k.length);
+    return;
+  }
   for c in k {
     var v: int32 = (int32)(uint8)c;
     if (v <= 32 || v == 61 || v == 34 || v == 127) { v = 95; }
@@ -208,7 +224,13 @@ fn log__value(b: CodecBuf*, v: LogValue*) {
   switch (v->kind) {
     case 0: { log__i64(b, v->i); }
     case 1: { log__f64(b, v->f); }
-    case 2: { if (v->i != 0) { log__s(b, "true"); } else { log__s(b, "false"); } }
+    case 2: {
+      if (v->i != 0) {
+        log__s(b, "true");
+      } else {
+        log__s(b, "false");
+      }
+    }
     case 3: { log__val_str(b, v->s); }
     case 4: { log__u64(b, (uint64)v->i); }
     case 5: { log__dur(b, v->i); }
@@ -227,7 +249,7 @@ fn log__kvs(b: CodecBuf*, fs: LogField*, n: int32, color: bool) {
   }
 }
 
-// SGR colour per level: magenta, blue, green, yellow, red, bold red.
+// SGR colour per level: magenta, blue, green, yellow, red, bold red
 fn log__color_of(level: int32) -> string {
   switch (log_level_base(level)) {
     case 1: { return "35"; }
@@ -251,7 +273,10 @@ fn log__text(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   var name: string = log_level_name(r->level);
   if (color) { log__sgr(b, log__color_of(r->level)); }
   var pad: int64 = 5 - (int64)name.length;
-  while (pad > 0) { log__c(b, 32); pad = pad - 1; }
+  while (pad > 0) {
+    log__c(b, 32);
+    pad = pad - 1;
+  }
   log__s(b, name);
   if (color) { log__sgr(b, "0"); }
   if ((f->flags & LOG_THREAD) != 0) {
@@ -343,9 +368,12 @@ fn log__pri(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   log__c(b, 62);
 }
 
-// RFC 5424 header fields are printable US-ASCII (33..126) or "-".
+// RFC 5424 header fields are printable US-ASCII (33..126) or "-"
 fn log__header(b: CodecBuf*, s: string, max: int64) {
-  if (s.length == 0) { log__c(b, 45); return; }
+  if (s.length == 0) {
+    log__c(b, 45);
+    return;
+  }
   var n: int64 = (int64)s.length;
   if (n > max) { n = max; }
   for i: int64 in 0..n {
@@ -355,7 +383,7 @@ fn log__header(b: CodecBuf*, s: string, max: int64) {
   }
 }
 
-// <PRI>TAG[PID]: MSG as glibc syslog(3) sends it, without a timestamp (journald and rsyslog add one).
+// <PRI>TAG[PID]: MSG as glibc syslog(3) sends it, with no timestamp (journald and rsyslog add one)
 fn log__syslog(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   log__pri(f, r, b);
   log__header(b, f->tag, 48);
@@ -367,7 +395,7 @@ fn log__syslog(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   log__kvs(b, r->fields, r->n_fields, false);
 }
 
-// RFC 5424 section 6: the target is the MSGID and fields follow the message in logfmt.
+// RFC 5424 section 6: the target is the MSGID and fields follow the message in logfmt
 fn log__rfc5424(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   log__pri(f, r, b);
   log__s(b, "1 ");
@@ -386,8 +414,8 @@ fn log__rfc5424(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   log__kvs(b, r->fields, r->n_fields, false);
 }
 
-// Field names are upper-case A-Z, 0-9 and '_', at most 64 bytes, and may not
-// start with '_' or a digit.
+// field names are upper-case A-Z, 0-9 and '_', at most 64 bytes, and may not
+// start with '_' or a digit
 fn log__jkey(b: CodecBuf*, k: string) {
   var n: int64 = (int64)k.length;
   if (n > 62) { n = 62; }
@@ -400,7 +428,7 @@ fn log__jkey(b: CodecBuf*, k: string) {
   }
 }
 
-// A string value: KEY=value\n, or the binary form when it holds a newline.
+// a string value: KEY=value\n, or the binary form when it holds a newline
 fn log__jstr(b: CodecBuf*, s: string) {
   var nl: bool = false;
   for c in s { if (c == '\n') { nl = true; } }
@@ -448,8 +476,8 @@ fn log__journal(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   log__jfields(b, r->fields, r->n_fields);
 }
 
-// Text, logfmt and JSON records end with a newline, datagram formats do not.
-// Check b->err afterwards: a fixed buffer that ran out of room has CODEC_ERR_LIMIT set.
+// text, logfmt and JSON records end with a newline, datagram formats do not.
+// check b->err afterwards: a fixed buffer that ran out of room has CODEC_ERR_LIMIT set
 export fn log_format(f: LogFormat*, r: LogRecord*, b: CodecBuf*) {
   switch (f->kind) {
     case 1: { log__logfmt(f, r, b); }

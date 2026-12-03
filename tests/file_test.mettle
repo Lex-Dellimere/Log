@@ -1,4 +1,4 @@
-// File sinks: appending, size rotation with numbered backups.
+// file sinks: appending, size rotation with numbered backups
 import "std/file";
 import "std/dir";
 import "std/mem";
@@ -21,7 +21,7 @@ fn main() -> int32 {
     var p: string = base + ".{i}";
     file_remove(p);
   }
-  // Each record is 49 bytes, so 10 fit in 500.
+  // each record is 49 bytes, so 10 fit in 500
   var s: LogSink* = log_sink_file(base, LOG_FMT_LOGFMT, LOG_NO_TIME, 500, 3);
   t_ok("opened", s != 0);
   log_add_sink(s);

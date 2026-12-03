@@ -1,4 +1,4 @@
-// Loggers, the global filter, context fields, callbacks and the memory sink.
+// loggers, the global filter, context fields, callbacks and the memory sink
 import "std/conv";
 import "log/log";
 import "tutil";

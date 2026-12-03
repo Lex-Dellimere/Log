@@ -1,4 +1,4 @@
-// Loggers, the global filter and the log_* calls.
+// loggers, the global filter and the log_* calls
 import "std/mem";
 import "std/env";
 import "std/time";
@@ -15,13 +15,13 @@ export const LOG_MAX_SINKS = 16;
 export struct LogLogger {
   target: string;     // owned
   min: int32;         // cached filter level for target
-  gen: int32;         // g_log_gen when min was worked out; 0 means never
+  gen: int32;         // g_log_gen when min was worked out, 0 means never
   ctx: LogField*;     // owned, from log_with
   n_ctx: int32;
 }
 
-// Every level passes the floor until setup has run, so the first call
-// reaches the slow path and sets things up.
+// every level passes the floor until setup has run, so the first call
+// reaches the slow path and sets things up
 var g_log_floor: int32 = 0;
 var g_log_gen: int32 = 0;
 var g_log_filter: LogFilter* = (LogFilter*)0;
@@ -51,15 +51,15 @@ fn log__default_sink() -> LogSink* {
 fn log__install_filter(spec: string) {
   var f: LogFilter* = new LogFilter;
   log_filter_parse(spec, f);
-  // The old filter is kept: another thread may still be reading it.
+  // the old filter is kept: another thread may still be reading it
   g_log_filter = f;
   log__add(&g_log_gen, 1);
   if (log__load(&g_log_gen) == 0) { log__add(&g_log_gen, 1); }
   log__store(&g_log_floor, f->floor);
 }
 
-// Runs setup once. withenv: read METTLE_LOG and add the stderr sink if no
-// sink was added yet.
+// runs setup once. withenv: read METTLE_LOG and add the stderr sink if no
+// sink was added yet
 fn log__setup() {
   if (log__load(&g_log_setup) == 2) { return; }
   if (atomic_compare_exchange_i32(&g_log_setup, 1, 0) != 0) {
@@ -80,14 +80,14 @@ export fn log_init() {
   log__setup();
 }
 
-// Returns how many directives were unreadable (they are skipped). Safe while other threads log.
+// returns how many directives were unreadable (they are skipped). safe while other threads log
 export fn log_set_filter(spec: string) -> int32 {
   log__install_filter(spec);
   return g_log_filter->bad;
 }
 
-// Adds a sink. The first sink added before setup replaces the default
-// stderr sink. Returns false when all LOG_MAX_SINKS are in use.
+// adds a sink. the first sink added before setup replaces the default
+// stderr sink. returns false when all LOG_MAX_SINKS are in use
 export fn log_add_sink(s: LogSink*) -> bool {
   if (s == 0) { return false; }
   if (log__load(&g_log_setup) != 2) {
@@ -110,15 +110,15 @@ export fn log_flush() {
   for i in 0..n { log_sink_flush(g_log_sinks[i], -1); }
 }
 
-// Flushes and closes every sink. Logging afterwards goes nowhere; call it
-// last, after other threads have stopped logging.
+// flushes and closes every sink. logging afterwards goes nowhere.
+// call it last, after other threads have stopped logging
 export fn log_shutdown() {
   var n: int32 = atomic_exchange_i32(&g_log_nsinks, 0);
   for i in 0..n { log_sink_close(g_log_sinks[i]); }
 }
 
-// A logger for target (copied). Make one per module and keep it; loggers
-// are never freed.
+// a logger for target (copied). make one per module and keep it.
+// loggers are never freed
 export fn log_logger(target: string) -> LogLogger* {
   var lg: LogLogger* = new LogLogger;
   lg->target = log__copy_str(target);
@@ -130,7 +130,7 @@ export fn log_root() -> LogLogger* {
   return g_log_root;
 }
 
-// The fields' keys and string values are copied.
+// the fields' keys and string values are copied
 export fn log_with(lg: LogLogger*, fields: LogField[..]) -> LogLogger* {
   var c: LogLogger* = log_logger(lg->target);
   var n: int32 = lg->n_ctx + (int32)fields.length;
@@ -178,7 +178,10 @@ fn log__dispatch(s: LogSink*, r: LogRecord*) {
     codec_buf_init(&b, 8192);
     log_format(&s->fmt, r, &b);
     heap = true;
-    if (b.err != 0) { codec_buf_free(&b); return; }
+    if (b.err != 0) {
+      codec_buf_free(&b);
+      return;
+    }
   }
   if (s->queue != 0) {
     log__queue_push(s, b.data, b.len, r->level);
@@ -188,7 +191,7 @@ fn log__dispatch(s: LogSink*, r: LogRecord*) {
   if (heap) { codec_buf_free(&b); }
 }
 
-// Skips the filter. fields may be 0 when n is 0.
+// skips the filter. fields may be 0 when n is 0
 export fn log_emit(lg: LogLogger*, level: int32, msg: string, fields: LogField*, n: int32) {
   var r: LogRecord;
   r.level = level;
@@ -235,7 +238,7 @@ export fn log_error(lg: LogLogger*, msg: string, fields: LogField[..]) {
   log_emit(lg, LOG_ERROR, msg, fields.data, (int32)fields.length);
 }
 
-// Logs at FATAL and waits for async sinks to write it. It does not exit.
+// logs at FATAL and waits for async sinks to write it. it does not exit
 export fn log_fatal(lg: LogLogger*, msg: string, fields: LogField[..]) {
   if (!log_on(lg, LOG_FATAL)) { return; }
   log_emit(lg, LOG_FATAL, msg, fields.data, (int32)fields.length);

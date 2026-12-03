@@ -1,4 +1,4 @@
-// Datagrams to /dev/log and journald's socket by raw system calls, no libc.
+// datagrams to /dev/log and journald's socket by raw system calls, no libc
 import "std/linux_sys";
 
 export fn log__unix_open() -> int64 {
@@ -6,7 +6,7 @@ export fn log__unix_open() -> int64 {
   return syscall(LINUX_SYS_SOCKET, 1, 2 | 0x80000, 0);
 }
 
-// Returns bytes sent or -errno.
+// returns bytes sent or -errno
 export fn log__unix_send(fd: int64, path: string, buf: uint8*, n: int64) -> int64 {
   var addr: uint8[112];
   if (path.length > 107) { return -22; }

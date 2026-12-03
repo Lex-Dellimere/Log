@@ -1,4 +1,4 @@
-// Shared helpers for the test programs.
+// shared helpers for the test programs
 import "std/io";
 import "std/mem";
 import "std/conv";
@@ -31,7 +31,7 @@ export fn t_done(what: string) -> int32 {
   return 0;
 }
 
-// Formats one record with no time into a fresh string (never freed).
+// formats one record with no time into a fresh string (never freed)
 export fn t_fmt(kind: int32, flags: int32, r: LogRecord*) -> string {
   var f: LogFormat;
   f.kind = kind;
@@ -52,7 +52,7 @@ export fn t_count(s: string, c: char) -> int64 {
   return n;
 }
 
-// A simple repeatable random generator (xorshift64*).
+// a simple repeatable random generator (xorshift64*)
 var g_rng: uint64 = 88172645463325252;
 export fn t_rand() -> uint64 {
   g_rng = g_rng ^ (g_rng >> 12);

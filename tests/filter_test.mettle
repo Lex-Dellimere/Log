@@ -1,4 +1,4 @@
-// RUST_LOG-style filters: env_logger's rules.
+// RUST_LOG-style filters: env_logger's rules
 import "log/log";
 import "tutil";
 

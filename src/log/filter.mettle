@@ -1,4 +1,4 @@
-// Per-target level filters in RUST_LOG syntax.
+// per-target level filters in RUST_LOG syntax
 import "std/mem";
 import "level";
 
@@ -8,7 +8,7 @@ export struct LogDirective {
 }
 
 export struct LogFilter {
-  text: uint8*;          // owned copy of the spec; directive targets point here
+  text: uint8*;          // owned copy of the spec, directive targets point here
   dirs: LogDirective*;
   n: int32;
   default_level: int32;
@@ -27,7 +27,7 @@ fn log__view(p: uint8*, n: int64) -> string {
   return s;
 }
 
-// Unreadable directives are counted in f->bad and skipped. An empty spec means INFO.
+// unreadable directives are counted in f->bad and skipped. an empty spec means INFO
 export fn log_filter_parse(spec: string, f: LogFilter*) {
   var n: int64 = (int64)spec.length;
   f->text = (uint8*)malloc(n + 1);
@@ -35,12 +35,18 @@ export fn log_filter_parse(spec: string, f: LogFilter*) {
   f->bad = 0;
   f->default_level = LOG_INFO;
   f->dirs = (LogDirective*)0;
-  if (f->text == 0) { f->floor = LOG_INFO; return; }
+  if (f->text == 0) {
+    f->floor = LOG_INFO;
+    return;
+  }
   memcpy(f->text, spec.chars, n);
   var parts: int64 = 1;
   for i in 0..n { if (spec[i] == ',') { parts = parts + 1; } }
   f->dirs = (LogDirective*)malloc(parts * sizeof(LogDirective));
-  if (f->dirs == 0) { f->floor = LOG_INFO; return; }
+  if (f->dirs == 0) {
+    f->floor = LOG_INFO;
+    return;
+  }
   var t: uint8* = f->text;
   var pos: int64 = 0;
   while (pos <= n) {
@@ -96,7 +102,8 @@ export fn log_filter_free(f: LogFilter*) {
   f->n = 0;
 }
 
-// An empty directive matches everything; otherwise equal, or a prefix followed by '/', '.' or ':'.
+// an empty directive matches everything.
+// otherwise equal, or a prefix followed by '/', '.' or ':'
 export fn log_target_matches(d: string, target: string) -> bool {
   if (d.length == 0) { return true; }
   if (d.length > target.length) { return false; }

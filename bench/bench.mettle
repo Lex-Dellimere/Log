@@ -1,4 +1,4 @@
-// Cost of a log call: off, on/null, json/null and async. Run with `mbuild bench`.
+// cost of a log call: off, on/null, json/null and async. run with `mbuild bench`
 import "std/io";
 import "std/time";
 import "std/thread";
@@ -19,7 +19,13 @@ var g_lg: LogLogger* = (LogLogger*)0;
 
 fn worker(arg: cstring) -> uint32 {
   for i in 0..N / 4 {
-    log_info(g_lg, "request", log_str("path", "/api/v1/items"), log_int("status", 200), log_int("i", (int64)i));
+    log_info(
+      g_lg,
+      "request",
+      log_str("path", "/api/v1/items"),
+      log_int("status", 200),
+      log_int("i", (int64)i)
+    );
   }
   return 0;
 }
@@ -36,12 +42,28 @@ fn main() -> int32 {
   per_call("off       ", t0, (int64)N);
 
   t0 = time_mono_ns();
-  for i in 0..N { log_info(lg, "request", log_str("path", "/api/v1/items"), log_int("status", 200), log_int("i", (int64)i)); }
+  for i in 0..N {
+    log_info(
+      lg,
+      "request",
+      log_str("path", "/api/v1/items"),
+      log_int("status", 200),
+      log_int("i", (int64)i)
+    );
+  }
   per_call("on/null   ", t0, (int64)N);
 
   sink->fmt.kind = LOG_FMT_JSON;
   t0 = time_mono_ns();
-  for i in 0..N { log_info(lg, "request", log_str("path", "/api/v1/items"), log_int("status", 200), log_int("i", (int64)i)); }
+  for i in 0..N {
+    log_info(
+      lg,
+      "request",
+      log_str("path", "/api/v1/items"),
+      log_int("status", 200),
+      log_int("i", (int64)i)
+    );
+  }
   per_call("json/null ", t0, (int64)N);
   log_shutdown();
 
@@ -52,7 +74,10 @@ fn main() -> int32 {
   t0 = time_mono_ns();
   var hs: int64[4];
   for t in 0..4 { hs[t] = CreateThread(0, 0, &worker, (cstring)0, 0, 0); }
-  for t in 0..4 { thread_join_infinite(hs[t]); thread_close(hs[t]); }
+  for t in 0..4 {
+    thread_join_infinite(hs[t]);
+    thread_close(hs[t]);
+  }
   log_flush();
   per_call("async x4  ", t0, (int64)N);
   log_shutdown();

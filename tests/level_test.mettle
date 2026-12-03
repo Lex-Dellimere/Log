@@ -1,10 +1,18 @@
-// Level numbers, names, parsing and the syslog mapping.
+// level numbers, names, parsing and the syslog mapping
 import "log/log";
 import "tutil";
 
 fn main() -> int32 {
-  t_ok("order", LOG_TRACE < LOG_DEBUG && LOG_DEBUG < LOG_INFO && LOG_INFO < LOG_WARN && LOG_WARN < LOG_ERROR && LOG_ERROR < LOG_FATAL && LOG_FATAL < LOG_OFF);
-  t_ok("otel numbers", LOG_TRACE == 1 && LOG_DEBUG == 5 && LOG_INFO == 9 && LOG_WARN == 13 && LOG_ERROR == 17 && LOG_FATAL == 21);
+  t_ok(
+    "order",
+    LOG_TRACE < LOG_DEBUG && LOG_DEBUG < LOG_INFO && LOG_INFO < LOG_WARN && LOG_WARN < LOG_ERROR &&
+    LOG_ERROR < LOG_FATAL && LOG_FATAL < LOG_OFF
+  );
+  t_ok(
+    "otel numbers",
+    LOG_TRACE == 1 && LOG_DEBUG == 5 && LOG_INFO == 9 && LOG_WARN == 13 && LOG_ERROR == 17 &&
+    LOG_FATAL == 21
+  );
   t_eq("name info", log_level_name(LOG_INFO), "INFO");
   t_eq("name info3", log_level_name(11), "INFO");
   t_eq("name fatal4", log_level_name(24), "FATAL");
